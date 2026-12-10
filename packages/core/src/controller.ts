@@ -184,10 +184,44 @@ export function createController(options: AnatomyOptions): AnatomyController {
   const onResize = repositionAll;
 
   const resizeObserver = new ResizeObserver(repositionAll);
+  const isAddonNode = (node: Node) => {
+    const el = node instanceof Element ? node : node.parentElement;
+    return el !== null && el.closest('.ca-overlay, .ca-overlay-label, .ca-markers') !== null;
+  };
+  const styleObserver = new MutationObserver((mutations) => {
+    if (mutations.some((m) => !isAddonNode(m.target))) repositionAll();
+  });
+  const STYLE_OBSERVE: MutationObserverInit = {
+    attributes: true,
+    attributeFilter: ['class', 'style'],
+    subtree: true,
+  };
+
+  function attachTracking() {
+    registry.elements().forEach(([el]) => {
+      resizeObserver.observe(el);
+      cleanupFns.push(() => resizeObserver.unobserve(el));
+    });
+
+    const portals = registry.portalElements();
+    [root, ...portals].forEach((target) => {
+      target.addEventListener('transitionend', repositionAll, true);
+      target.addEventListener('animationend', repositionAll, true);
+      cleanupFns.push(() => {
+        target.removeEventListener('transitionend', repositionAll, true);
+        target.removeEventListener('animationend', repositionAll, true);
+      });
+    });
+
+    styleObserver.disconnect();
+    styleObserver.observe(root, STYLE_OBSERVE);
+    portals.forEach((portal) => styleObserver.observe(portal, STYLE_OBSERVE));
+  }
 
   function setup() {
     attachElementListeners();
     attachPanelListeners();
+    attachTracking();
 
     window.addEventListener('scroll', onScroll, { passive: true, capture: true });
     window.addEventListener('resize', onResize, { passive: true });
@@ -200,6 +234,7 @@ export function createController(options: AnatomyOptions): AnatomyController {
       rediscoverParts();
       attachElementListeners();
       attachPanelListeners();
+      attachTracking();
       renderMarkers();
     });
 
@@ -224,6 +259,7 @@ export function createController(options: AnatomyOptions): AnatomyController {
       rediscoverParts();
       attachElementListeners();
       attachPanelListeners();
+      attachTracking();
       renderMarkers();
     },
 
@@ -235,6 +271,7 @@ export function createController(options: AnatomyOptions): AnatomyController {
       window.removeEventListener('scroll', onScroll, { capture: true });
       window.removeEventListener('resize', onResize);
       resizeObserver.disconnect();
+      styleObserver.disconnect();
       overlay.destroy();
       markers?.destroy();
       registry.destroy();

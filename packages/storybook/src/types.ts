@@ -49,4 +49,5 @@ export type AnatomyParameters = {
   disable?: boolean;
   markers?: boolean | MarkerOptions;
   portals?: string[];
+  tableLayout?: 'list' | 'table';
 };

@@ -73,3 +73,24 @@ export const NumberedMarkers: Story = {
     } satisfies AnatomyParameters,
   },
 };
+
+export const AnatomyTable: Story = {
+  parameters: {
+    layout: 'centered',
+    anatomy: {
+      markers: true,
+      tableLayout: 'table',
+      parts: [
+        { id: 'icon', name: 'Icon', description: 'Optional leading glyph.', optional: true },
+        { id: 'label', name: 'Label', description: 'The visible action text.', side: 'top' },
+        {
+          id: 'badge',
+          name: 'Badge',
+          description: 'Numeric counter.',
+          optional: true,
+          component: { name: 'Badge', href: 'https://github.com/julien-deramond/component-anatomy' },
+        },
+      ],
+    } satisfies AnatomyParameters,
+  },
+};

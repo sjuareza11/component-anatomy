@@ -212,6 +212,7 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({ of, parts: partsProp
         preset={params?.preset}
         theme={params?.theme}
         numbered={Boolean(params?.markers)}
+        layout={params?.tableLayout}
         counts={counts}
         onItemEnter={emitHover}
         onItemLeave={emitLeave}

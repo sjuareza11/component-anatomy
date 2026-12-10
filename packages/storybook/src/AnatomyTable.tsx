@@ -153,6 +153,22 @@ const makeStyles = (p: Palette): Record<string, React.CSSProperties> => ({
     fontWeight: 700,
     flex: 1,
   },
+  table: {
+    width: '100%',
+    borderCollapse: 'collapse',
+  },
+  th: {
+    textAlign: 'left',
+    fontWeight: 600,
+    color: p.muted,
+    padding: '6px 10px',
+    borderBottom: `1px solid ${p.border}`,
+  },
+  td: {
+    padding: '8px 10px',
+    borderBottom: `1px solid ${p.border}`,
+    verticalAlign: 'top',
+  },
   number: {
     width: 18,
     height: 18,
@@ -251,6 +267,8 @@ export const AnatomyMessage: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 };
 
+export type AnatomyTableLayout = 'list' | 'table';
+
 export type AnatomyTableProps = {
   /** Parts to list, in the order they should be shown. */
   parts: AnatomyPartDefinition[];
@@ -262,6 +280,7 @@ export type AnatomyTableProps = {
   theme?: AnatomyTheme;
   numbered?: boolean;
   counts?: Record<string, number>;
+  layout?: AnatomyTableLayout;
   /** Called when the user hovers or focuses an entry. */
   onItemEnter?: (partId: string) => void;
   /** Called when the user leaves or blurs an entry. */
@@ -276,6 +295,7 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
   theme,
   numbered = false,
   counts,
+  layout = 'list',
   onItemEnter,
   onItemLeave,
   linkComponent,
@@ -285,6 +305,92 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
   const descriptionStyles = makeDescriptionStyles(palette, styles.code);
   const ComponentLink = linkComponent ?? 'a';
   const accent = useAccent(palette, preset, theme);
+
+  const rowStyle = (active: boolean): React.CSSProperties => ({
+    background: active ? `color-mix(in srgb, ${accent} 7%, transparent)` : undefined,
+  });
+  const rowHandlers = (partId: string) => ({
+    onMouseEnter: () => onItemEnter?.(partId),
+    onMouseLeave: () => onItemLeave?.(),
+    onFocus: () => onItemEnter?.(partId),
+    onBlur: () => onItemLeave?.(),
+  });
+  const numberBadge = (index: number, active: boolean) => (
+    <span
+      aria-hidden="true"
+      style={{
+        ...styles.number,
+        background: accent,
+        color: readableOn(accent),
+        boxShadow: active ? `0 0 0 3px color-mix(in srgb, ${accent} 25%, transparent)` : undefined,
+      }}
+    >
+      {index + 1}
+    </span>
+  );
+  const countTags = (part: AnatomyPartDefinition) => (
+    <>
+      {(counts?.[part.id] ?? 0) > 1 && <span style={styles.count}>×{counts?.[part.id]}</span>}
+      {counts !== undefined && (counts[part.id] ?? 0) === 0 && (
+        <span style={styles.optional}>Not shown</span>
+      )}
+    </>
+  );
+  const componentLink = (part: AnatomyPartDefinition) =>
+    part.component?.href && isSafeHref(part.component.href) ? (
+      <ComponentLink href={part.component.href} style={descriptionStyles.link}>
+        {part.component.name}
+      </ComponentLink>
+    ) : (
+      part.component?.name
+    );
+
+  if (layout === 'table') {
+    const hasComponent = parts.some((part) => part.component);
+    const hasOptional = parts.some((part) => part.optional);
+    return (
+      <div style={styles.container}>
+        <table style={styles.table} aria-label="Anatomy parts">
+          <thead>
+            <tr>
+              <th style={styles.th}>Item</th>
+              <th style={styles.th}>Name</th>
+              <th style={styles.th}>Description</th>
+              {hasComponent && <th style={styles.th}>Component</th>}
+              {hasOptional && <th style={styles.th}>Optional</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {parts.map((part, index) => {
+              const active = activeId === part.id;
+              return (
+                <tr
+                  key={part.id}
+                  tabIndex={0}
+                  aria-label={part.name}
+                  style={rowStyle(active)}
+                  {...rowHandlers(part.id)}
+                >
+                  <td style={styles.td}>{numbered ? numberBadge(index, active) : index + 1}</td>
+                  <td style={{ ...styles.td, ...styles.name, color: active ? accent : undefined }}>
+                    {part.name}
+                    {countTags(part)}
+                  </td>
+                  <td style={{ ...styles.td, color: palette.muted }}>
+                    {part.description && (
+                      <Description source={part.description} styles={descriptionStyles} />
+                    )}
+                  </td>
+                  {hasComponent && <td style={styles.td}>{componentLink(part)}</td>}
+                  {hasOptional && <td style={styles.td}>{part.optional ? 'Yes' : ''}</td>}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
 
   return (
     <div style={styles.container}>
@@ -311,17 +417,7 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
             >
               <div style={styles.header}>
                 {numbered ? (
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      ...styles.number,
-                      background: accent,
-                      color: readableOn(accent),
-                      boxShadow: active ? `0 0 0 3px color-mix(in srgb, ${accent} 25%, transparent)` : undefined,
-                    }}
-                  >
-                    {index + 1}
-                  </span>
+                  numberBadge(index, active)
                 ) : (
                   <span
                     aria-hidden="true"
@@ -334,13 +430,8 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
                 )}
                 <span style={{ ...styles.name, color: active ? accent : undefined }}>
                   {part.name}
-                  {(counts?.[part.id] ?? 0) > 1 && (
-                    <span style={styles.count}>×{counts?.[part.id]}</span>
-                  )}
                   {part.optional && <span style={styles.optional}>Optional</span>}
-                  {counts !== undefined && (counts[part.id] ?? 0) === 0 && (
-                    <span style={styles.optional}>Not shown</span>
-                  )}
+                  {countTags(part)}
                 </span>
                 <code style={styles.id}>{part.id}</code>
               </div>
@@ -351,14 +442,7 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
               )}
               {part.component && (
                 <p style={styles.component}>
-                  Component:{' '}
-                  {part.component.href && isSafeHref(part.component.href) ? (
-                    <ComponentLink href={part.component.href} style={descriptionStyles.link}>
-                      {part.component.name}
-                    </ComponentLink>
-                  ) : (
-                    part.component.name
-                  )}
+                  Component: {componentLink(part)}
                 </p>
               )}
             </li>

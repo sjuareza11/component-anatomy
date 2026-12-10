@@ -1,4 +1,5 @@
 import type { AnatomyPartDefinition, MarkerOptions, MarkerSide } from './types.js';
+import { measure } from './measure.js';
 
 export type MarkerRect = { left: number; top: number; right: number; bottom: number };
 
@@ -367,7 +368,7 @@ export class AnatomyMarkers {
     const items: MarkerItem[] = [];
     this.entries.forEach(({ part, number, element }) => {
       if (!element) return;
-      const rect = element.getBoundingClientRect();
+      const rect = measure(element);
       if (!isRendered(rect)) return;
       items.push({ id: part.id, number, rect, side: part.side });
     });

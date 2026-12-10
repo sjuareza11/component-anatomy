@@ -3,6 +3,7 @@ import type {
   OverlayOptions,
   OverlayRenderContext,
 } from './types.js';
+import { measure } from './measure.js';
 
 /**
  * AnatomyOverlay — renders position:fixed highlight boxes + name label chips
@@ -207,7 +208,7 @@ export class AnatomyOverlay {
       const label = this.labels[i];
       if (!overlay) return;
 
-      const rect = el.getBoundingClientRect();
+      const rect = measure(el);
       const top = rect.top - pad;
       const left = rect.left - pad;
       const width = rect.width + pad * 2;

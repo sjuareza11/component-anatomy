@@ -1,6 +1,7 @@
 import { AnatomyRegistry } from './registry.js';
 import { AnatomyOverlay } from './overlay.js';
 import { AnatomyMarkers, isRendered } from './markers.js';
+import { measure } from './measure.js';
 import { resolveThemeVars } from './theme.js';
 import type {
   AnatomyOptions,
@@ -78,7 +79,7 @@ export function createController(options: AnatomyOptions): AnatomyController {
       parts.map((part, index) => ({
         part,
         number: index + 1,
-        element: elements.get(part.id)?.[0],
+        element: (elements.get(part.id) ?? []).find((el) => isRendered(measure(el))),
       }))
     );
   }
@@ -298,7 +299,7 @@ export function createController(options: AnatomyOptions): AnatomyController {
       return Object.fromEntries(
         parts.map((part) => [
           part.id,
-          (elements.get(part.id) ?? []).filter((el) => isRendered(el.getBoundingClientRect()))
+          (elements.get(part.id) ?? []).filter((el) => isRendered(measure(el)))
             .length,
         ])
       );

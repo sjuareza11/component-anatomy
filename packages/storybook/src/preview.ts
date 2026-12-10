@@ -53,6 +53,7 @@ export const withComponentAnatomy = (
         padding: params.overlayPadding,
       },
       markers: params.markers,
+      portals: params.portals,
     });
 
     const announceParts = () =>

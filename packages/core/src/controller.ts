@@ -20,7 +20,10 @@ function idToName(id: string): string {
 export function createController(options: AnatomyOptions): AnatomyController {
   const { root, panel } = options;
 
-  const registry = new AnatomyRegistry(root, { shadowParts: options.shadowParts });
+  const registry = new AnatomyRegistry(root, {
+    shadowParts: options.shadowParts,
+    portals: options.portals,
+  });
   const overlay = new AnatomyOverlay(
     resolveThemeVars(options.preset, options.theme),
     options.overlay ?? {}

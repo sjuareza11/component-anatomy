@@ -1,7 +1,10 @@
 export type RegistryOptions = {
   /** Also read the native `part` attribute on elements inside shadow trees. */
   shadowParts?: boolean;
+  portals?: string[];
 };
+
+const ADDON_SELECTOR = '.ca-overlay, .ca-overlay-label, .ca-markers';
 
 type Scan = {
   /** Every part element in tree order, with the part ids it carries. */
@@ -13,6 +16,11 @@ type Scan = {
 };
 
 const isCustomElement = (el: Element) => el.localName.includes('-');
+
+function isAddonNode(node: Node): boolean {
+  const el = node instanceof Element ? node : node.parentElement;
+  return el !== null && el.closest(ADDON_SELECTOR) !== null;
+}
 
 /**
  * What the registry watches on the root and on every shadow root: elements
@@ -37,6 +45,7 @@ const OBSERVE_OPTIONS: MutationObserverInit = {
 export class AnatomyRegistry {
   private root: HTMLElement;
   private shadowParts: boolean;
+  private portals: string[];
   private observer: MutationObserver | null = null;
   private onChange: (() => void) | null = null;
   /** Shadow roots the observer already watches — an observer can't list them. */
@@ -47,6 +56,18 @@ export class AnatomyRegistry {
   constructor(root: HTMLElement, options: RegistryOptions = {}) {
     this.root = root;
     this.shadowParts = options.shadowParts ?? false;
+    this.portals = options.portals ?? [];
+  }
+
+  portalElements(): HTMLElement[] {
+    if (this.portals.length === 0) return [];
+    const found = new Set<HTMLElement>();
+    this.portals.forEach((selector) => {
+      document.querySelectorAll<HTMLElement>(selector).forEach((el) => {
+        if (!this.root.contains(el)) found.add(el);
+      });
+    });
+    return Array.from(found);
   }
 
   /**
@@ -102,7 +123,9 @@ export class AnatomyRegistry {
 
     this.observer = new MutationObserver((mutations) => {
       const relevant = mutations.some((m) =>
-        m.type === 'attributes'
+        isAddonNode(m.target)
+          ? false
+          : m.type === 'attributes'
           ? m.attributeName === 'data-part' || this.shadowParts
           : Array.from(m.addedNodes).concat(Array.from(m.removedNodes)).some(
               (n) => n instanceof Element && this.mayHoldParts(n)
@@ -112,6 +135,7 @@ export class AnatomyRegistry {
     });
 
     this.observer.observe(this.root, OBSERVE_OPTIONS);
+    if (this.portals.length > 0) this.observer.observe(document.body, OBSERVE_OPTIONS);
     this.scan(); // observes the shadow roots already rendered
 
     return () => this.destroy();
@@ -137,6 +161,7 @@ export class AnatomyRegistry {
    * shadow root — which a light-DOM check alone cannot see.
    */
   private mayHoldParts(el: Element): boolean {
+    if (isAddonNode(el)) return false;
     if (
       el.hasAttribute('data-part') ||
       (this.shadowParts && el.hasAttribute('part')) ||
@@ -169,6 +194,7 @@ export class AnatomyRegistry {
    */
   private scan(): Scan {
     const result: Scan = { parts: [], shadowRoots: [], undefinedTags: new Set() };
+    const seen = new Set<Element>();
 
     const enterShadow = (host: Element) => {
       const shadow = host.shadowRoot;
@@ -179,6 +205,8 @@ export class AnatomyRegistry {
 
     const visit = (node: ParentNode, inShadow: boolean) => {
       Array.from(node.children).forEach((el) => {
+        if (seen.has(el)) return;
+        seen.add(el);
         const ids = this.partIdsOf(el, inShadow);
         if (ids.length > 0) result.parts.push([el as HTMLElement, ids]);
         if (
@@ -197,6 +225,10 @@ export class AnatomyRegistry {
     // be a web component — or sit inside one's shadow tree.
     enterShadow(this.root);
     visit(this.root, this.root.getRootNode() instanceof ShadowRoot);
+    this.portalElements().forEach((portal) => {
+      enterShadow(portal);
+      visit(portal, false);
+    });
 
     if (this.observer) this.watch(result);
     return result;

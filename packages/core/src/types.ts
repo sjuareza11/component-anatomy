@@ -126,6 +126,7 @@ export type AnatomyOptions = {
   /** Overlay rendering options and hooks. */
   overlay?: OverlayOptions;
   markers?: boolean | MarkerOptions;
+  portals?: string[];
 };
 
 export type AnatomyController = {

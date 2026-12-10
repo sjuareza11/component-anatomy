@@ -48,4 +48,5 @@ export type AnatomyParameters = {
   /** Disable the addon for this story. */
   disable?: boolean;
   markers?: boolean | MarkerOptions;
+  portals?: string[];
 };

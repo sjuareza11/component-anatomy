@@ -9,7 +9,7 @@
  */
 import React from 'react';
 import * as theming from 'storybook/theming';
-import { resolvePanelAccent } from '@component-anatomy/core';
+import { contrastRatio, resolvePanelAccent } from '@component-anatomy/core';
 import { Description } from './Description.js';
 import type { DescriptionLink, DescriptionStyles } from './Description.js';
 import type {
@@ -49,6 +49,11 @@ type PartialStorybookTheme = {
 const NO_THEME = {};
 const useTheme: () => unknown =
   (Reflect.get(theming, 'useTheme') as (() => unknown) | undefined) ?? (() => NO_THEME);
+
+const readableOn = (background: string): string =>
+  (contrastRatio('#ffffff', background) ?? 0) >= (contrastRatio('#111111', background) ?? 0)
+    ? '#ffffff'
+    : '#111111';
 
 const FONT_BASE_FALLBACK =
   '"Nunito Sans", -apple-system, ".SFNSText-Regular", "San Francisco", BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif';
@@ -148,6 +153,30 @@ const makeStyles = (p: Palette): Record<string, React.CSSProperties> => ({
     fontWeight: 700,
     flex: 1,
   },
+  number: {
+    width: 18,
+    height: 18,
+    borderRadius: '50%',
+    flexShrink: 0,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontFamily: p.fontMono,
+    fontSize: 10,
+    fontWeight: 700,
+    transition: 'box-shadow 120ms ease',
+  },
+  optional: {
+    marginLeft: 8,
+    fontFamily: p.fontBase,
+    fontSize: 10,
+    fontWeight: 600,
+    padding: '1px 6px',
+    borderRadius: 4,
+    background: p.mutedBg,
+    color: p.muted,
+    verticalAlign: 'middle',
+  },
   id: {
     fontFamily: p.fontMono,
     fontSize: 10,
@@ -218,6 +247,7 @@ export type AnatomyTableProps = {
   preset?: AnatomyPresetName;
   /** The story's `anatomy.theme` — token overrides on top of the preset. */
   theme?: AnatomyTheme;
+  numbered?: boolean;
   /** Called when the user hovers or focuses an entry. */
   onItemEnter?: (partId: string) => void;
   /** Called when the user leaves or blurs an entry. */
@@ -230,6 +260,7 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
   activeId = null,
   preset,
   theme,
+  numbered = false,
   onItemEnter,
   onItemLeave,
   linkComponent,
@@ -242,7 +273,7 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
   return (
     <div style={styles.container}>
       <ul style={styles.list} role="list" aria-label="Anatomy parts">
-        {parts.map((part) => {
+        {parts.map((part, index) => {
           const active = activeId === part.id;
           return (
             <li
@@ -263,16 +294,31 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
               onBlur={() => onItemLeave?.()}
             >
               <div style={styles.header}>
-                <span
-                  aria-hidden="true"
-                  style={{
-                    ...styles.indicator,
-                    background: active ? accent : undefined,
-                    borderColor: active ? accent : palette.border,
-                  }}
-                />
+                {numbered ? (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      ...styles.number,
+                      background: accent,
+                      color: readableOn(accent),
+                      boxShadow: active ? `0 0 0 3px color-mix(in srgb, ${accent} 25%, transparent)` : undefined,
+                    }}
+                  >
+                    {index + 1}
+                  </span>
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      ...styles.indicator,
+                      background: active ? accent : undefined,
+                      borderColor: active ? accent : palette.border,
+                    }}
+                  />
+                )}
                 <span style={{ ...styles.name, color: active ? accent : undefined }}>
                   {part.name}
+                  {part.optional && <span style={styles.optional}>Optional</span>}
                 </span>
                 <code style={styles.id}>{part.id}</code>
               </div>

@@ -2,6 +2,7 @@ import type {
   AnatomyPartDefinition,
   AnatomyPresetName,
   AnatomyTheme,
+  MarkerOptions,
 } from '@component-anatomy/core';
 
 /**
@@ -46,4 +47,5 @@ export type AnatomyParameters = {
   root?: string;
   /** Disable the addon for this story. */
   disable?: boolean;
+  markers?: boolean | MarkerOptions;
 };

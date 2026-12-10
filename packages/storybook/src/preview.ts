@@ -52,6 +52,7 @@ export const withComponentAnatomy = (
         label: params.overlayLabel !== false,
         padding: params.overlayPadding,
       },
+      markers: params.markers,
     });
 
     const announceParts = () =>

@@ -82,6 +82,7 @@ export const Panel: React.FC = () => {
       activeId={activeId}
       preset={params.preset}
       theme={params.theme}
+      numbered={Boolean(params.markers)}
       onItemEnter={(partId) => emit(EVENTS.HOVER_ITEM, { storyId, partId })}
       onItemLeave={() => emit(EVENTS.LEAVE_ITEM, { storyId })}
     />

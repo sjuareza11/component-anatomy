@@ -1,0 +1,300 @@
+import type { AnatomyPartDefinition, MarkerOptions, MarkerSide } from './types.js';
+
+export type MarkerRect = { left: number; top: number; right: number; bottom: number };
+
+export type MarkerItem = {
+  id: string;
+  number: number;
+  rect: MarkerRect;
+  side?: MarkerSide;
+};
+
+export type MarkerPoint = { x: number; y: number };
+
+export type MarkerPlacement = {
+  id: string;
+  number: number;
+  side: MarkerSide;
+  center: MarkerPoint;
+  path: MarkerPoint[];
+};
+
+export type MarkerLayoutOptions = {
+  radius?: number;
+  gap?: number;
+  distance?: number;
+};
+
+const DEFAULT_RADIUS = 10;
+const DEFAULT_GAP = 6;
+const DEFAULT_DISTANCE = 24;
+const COVER_RATIO = 0.9;
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const MARKERS_CLASS = 'ca-markers';
+const MARKER_CLASS = 'ca-marker';
+const ACTIVE_CLASS = 'ca-marker--active';
+const HAS_ACTIVE_CLASS = 'ca-markers--has-active';
+const STYLE_ID = 'ca-markers-styles';
+
+function union(rects: MarkerRect[]): MarkerRect {
+  return rects.reduce((acc, r) => ({
+    left: Math.min(acc.left, r.left),
+    top: Math.min(acc.top, r.top),
+    right: Math.max(acc.right, r.right),
+    bottom: Math.max(acc.bottom, r.bottom),
+  }));
+}
+
+export function chooseSide(rect: MarkerRect, bounds: MarkerRect): MarkerSide {
+  const width = bounds.right - bounds.left;
+  const height = bounds.bottom - bounds.top;
+  const covers =
+    rect.right - rect.left >= width * COVER_RATIO &&
+    rect.bottom - rect.top >= height * COVER_RATIO;
+  if (covers) return 'right';
+
+  const cx = (rect.left + rect.right) / 2;
+  const cy = (rect.top + rect.bottom) / 2;
+  const distances: Array<[MarkerSide, number]> = [
+    ['left', cx - bounds.left],
+    ['right', bounds.right - cx],
+    ['top', cy - bounds.top],
+    ['bottom', bounds.bottom - cy],
+  ];
+  return distances.reduce((best, entry) => (entry[1] < best[1] ? entry : best))[0];
+}
+
+function anchorOf(rect: MarkerRect, side: MarkerSide): MarkerPoint {
+  const cx = (rect.left + rect.right) / 2;
+  const cy = (rect.top + rect.bottom) / 2;
+  switch (side) {
+    case 'left':
+      return { x: rect.left, y: cy };
+    case 'right':
+      return { x: rect.right, y: cy };
+    case 'top':
+      return { x: cx, y: rect.top };
+    case 'bottom':
+      return { x: cx, y: rect.bottom };
+  }
+}
+
+export function spread(desired: number[], minGap: number): number[] {
+  if (desired.length === 0) return [];
+  const forward = (values: number[]) => {
+    const out = values.slice();
+    for (let i = 1; i < out.length; i++) out[i] = Math.max(out[i], out[i - 1] + minGap);
+    return out;
+  };
+  const pushed = forward(desired);
+  const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+  const shift = mean(desired) - mean(pushed);
+  return forward(pushed.map((v) => v + shift));
+}
+
+export function layoutMarkers(
+  items: MarkerItem[],
+  options: MarkerLayoutOptions = {}
+): MarkerPlacement[] {
+  if (items.length === 0) return [];
+  const radius = options.radius ?? DEFAULT_RADIUS;
+  const gap = options.gap ?? DEFAULT_GAP;
+  const distance = options.distance ?? DEFAULT_DISTANCE;
+  const bounds = union(items.map((i) => i.rect));
+  const minGap = radius * 2 + gap;
+
+  const sided = items.map((item) => {
+    const side = item.side ?? chooseSide(item.rect, bounds);
+    return { item, side, anchor: anchorOf(item.rect, side) };
+  });
+
+  const placements: MarkerPlacement[] = [];
+  (['left', 'right', 'top', 'bottom'] as MarkerSide[]).forEach((side) => {
+    const group = sided
+      .filter((s) => s.side === side)
+      .sort((a, b) =>
+        side === 'left' || side === 'right' ? a.anchor.y - b.anchor.y : a.anchor.x - b.anchor.x
+      );
+    if (group.length === 0) return;
+
+    const vertical = side === 'left' || side === 'right';
+    const along = spread(
+      group.map((g) => (vertical ? g.anchor.y : g.anchor.x)),
+      minGap
+    );
+    const edge = {
+      left: bounds.left - distance - radius,
+      right: bounds.right + distance + radius,
+      top: bounds.top - distance - radius,
+      bottom: bounds.bottom + distance + radius,
+    }[side];
+    const knee = {
+      left: bounds.left - distance / 2,
+      right: bounds.right + distance / 2,
+      top: bounds.top - distance / 2,
+      bottom: bounds.bottom + distance / 2,
+    }[side];
+
+    group.forEach((g, index) => {
+      const center = vertical ? { x: edge, y: along[index] } : { x: along[index], y: edge };
+      const start = {
+        left: { x: center.x + radius, y: center.y },
+        right: { x: center.x - radius, y: center.y },
+        top: { x: center.x, y: center.y + radius },
+        bottom: { x: center.x, y: center.y - radius },
+      }[side];
+      const straight = vertical
+        ? Math.abs(center.y - g.anchor.y) < 0.5
+        : Math.abs(center.x - g.anchor.x) < 0.5;
+      const path = straight
+        ? [start, g.anchor]
+        : vertical
+          ? [start, { x: knee, y: center.y }, { x: knee, y: g.anchor.y }, g.anchor]
+          : [start, { x: center.x, y: knee }, { x: g.anchor.x, y: knee }, g.anchor];
+      placements.push({ id: g.item.id, number: g.item.number, side, center, path });
+    });
+  });
+
+  return placements.sort((a, b) => a.number - b.number);
+}
+
+function injectStyles() {
+  if (document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = `
+    .${MARKERS_CLASS} {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: visible;
+      pointer-events: none;
+      z-index: var(--ca-overlay-z, 9997);
+    }
+    .${MARKER_CLASS} {
+      transition: opacity var(--ca-transition, 150ms) ease;
+    }
+    .${MARKER_CLASS} polyline {
+      fill: none;
+      stroke: var(--ca-overlay-border, rgba(99, 102, 241, 0.75));
+      stroke-width: 1;
+    }
+    .${MARKER_CLASS} circle {
+      fill: var(--ca-label-bg, rgba(79, 70, 229, 1));
+    }
+    .${MARKER_CLASS} text {
+      fill: var(--ca-label-fg, #fff);
+      font-family: var(--ca-label-font, ui-monospace, 'Cascadia Code', 'Fira Mono', monospace);
+      font-size: var(--ca-label-font-size, 11px);
+      font-weight: 600;
+      text-anchor: middle;
+      dominant-baseline: central;
+    }
+    .${HAS_ACTIVE_CLASS} .${MARKER_CLASS}:not(.${ACTIVE_CLASS}) {
+      opacity: 0.35;
+    }
+    .${ACTIVE_CLASS} polyline {
+      stroke-width: 2;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function isRendered(rect: DOMRect): boolean {
+  return rect.width > 0 || rect.height > 0;
+}
+
+export type MarkerEntry = {
+  part: AnatomyPartDefinition;
+  number: number;
+  element: HTMLElement | undefined;
+};
+
+export class AnatomyMarkers {
+  private svg: SVGSVGElement;
+  private entries: MarkerEntry[] = [];
+  private activeId: string | null = null;
+  private rafId: number | null = null;
+  private options: MarkerOptions;
+
+  constructor(vars: Record<string, string> = {}, options: MarkerOptions = {}) {
+    this.options = options;
+    injectStyles();
+    this.svg = document.createElementNS(SVG_NS, 'svg');
+    this.svg.setAttribute('class', MARKERS_CLASS);
+    this.svg.setAttribute('aria-hidden', 'true');
+    this.setVars(vars);
+    document.body.appendChild(this.svg);
+  }
+
+  setVars(vars: Record<string, string>): void {
+    this.svg.removeAttribute('style');
+    for (const [prop, value] of Object.entries(vars)) this.svg.style.setProperty(prop, value);
+  }
+
+  render(entries: MarkerEntry[]): void {
+    this.entries = entries;
+    this.draw();
+  }
+
+  setActive(partId: string | null): void {
+    this.activeId = partId;
+    this.svg.classList.toggle(HAS_ACTIVE_CLASS, partId !== null);
+    this.svg.querySelectorAll<SVGGElement>(`.${MARKER_CLASS}`).forEach((g) => {
+      g.classList.toggle(ACTIVE_CLASS, g.dataset.markerId === partId);
+    });
+  }
+
+  reposition(): void {
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    this.rafId = requestAnimationFrame(() => {
+      this.rafId = null;
+      this.draw();
+    });
+  }
+
+  destroy(): void {
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    this.svg.remove();
+  }
+
+  private draw(): void {
+    const items: MarkerItem[] = [];
+    this.entries.forEach(({ part, number, element }) => {
+      if (!element) return;
+      const rect = element.getBoundingClientRect();
+      if (!isRendered(rect)) return;
+      items.push({ id: part.id, number, rect, side: part.side });
+    });
+
+    const radius = this.options.radius ?? DEFAULT_RADIUS;
+    const placements = layoutMarkers(items, {
+      radius,
+      gap: this.options.gap,
+      distance: this.options.distance,
+    });
+
+    this.svg.replaceChildren(
+      ...placements.map((placement) => {
+        const g = document.createElementNS(SVG_NS, 'g');
+        g.setAttribute('class', MARKER_CLASS);
+        g.dataset.markerId = placement.id;
+        const line = document.createElementNS(SVG_NS, 'polyline');
+        line.setAttribute('points', placement.path.map((p) => `${p.x},${p.y}`).join(' '));
+        const circle = document.createElementNS(SVG_NS, 'circle');
+        circle.setAttribute('cx', String(placement.center.x));
+        circle.setAttribute('cy', String(placement.center.y));
+        circle.setAttribute('r', String(radius));
+        const text = document.createElementNS(SVG_NS, 'text');
+        text.setAttribute('x', String(placement.center.x));
+        text.setAttribute('y', String(placement.center.y));
+        text.textContent = String(placement.number);
+        g.append(line, circle, text);
+        return g;
+      })
+    );
+    this.setActive(this.activeId);
+  }
+}

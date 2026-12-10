@@ -1,5 +1,6 @@
 import { AnatomyRegistry } from './registry.js';
 import { AnatomyOverlay } from './overlay.js';
+import { AnatomyMarkers } from './markers.js';
 import { resolveThemeVars } from './theme.js';
 import type {
   AnatomyOptions,
@@ -24,6 +25,12 @@ export function createController(options: AnatomyOptions): AnatomyController {
     resolveThemeVars(options.preset, options.theme),
     options.overlay ?? {}
   );
+  const markers = options.markers
+    ? new AnatomyMarkers(
+        resolveThemeVars(options.preset, options.theme),
+        typeof options.markers === 'object' ? options.markers : {}
+      )
+    : null;
 
   // Resolve part definitions: explicit or auto-discovered
   const discoverParts = (): AnatomyPartDefinition[] =>
@@ -55,9 +62,22 @@ export function createController(options: AnatomyOptions): AnatomyController {
   // The MutationObserver outlives refreshes
   let stopObserving: (() => void) | null = null;
 
+  function renderMarkers() {
+    if (!markers) return;
+    const elements = registry.query();
+    markers.render(
+      parts.map((part, index) => ({
+        part,
+        number: index + 1,
+        element: elements.get(part.id)?.[0],
+      }))
+    );
+  }
+
   function highlight(partId: string, source: 'preview' | 'panel' = 'panel') {
     const elements = registry.query().get(partId) ?? [];
     overlay.show(elements, findPart(partId));
+    markers?.setActive(partId);
 
     // Mark matching panel items active + scroll into view when triggered from preview
     if (panel) {
@@ -79,6 +99,7 @@ export function createController(options: AnatomyOptions): AnatomyController {
 
   function unhighlight() {
     overlay.hide();
+    markers?.setActive(null);
 
     if (panel) {
       panel.querySelectorAll<HTMLElement>('[data-anatomy-item]').forEach((el) => {
@@ -151,10 +172,14 @@ export function createController(options: AnatomyOptions): AnatomyController {
   }
 
   // Scroll + resize → reposition active overlays
-  const onScroll = () => overlay.reposition();
-  const onResize = () => overlay.reposition();
+  const repositionAll = () => {
+    overlay.reposition();
+    markers?.reposition();
+  };
+  const onScroll = repositionAll;
+  const onResize = repositionAll;
 
-  const resizeObserver = new ResizeObserver(() => overlay.reposition());
+  const resizeObserver = new ResizeObserver(repositionAll);
 
   function setup() {
     attachElementListeners();
@@ -171,7 +196,11 @@ export function createController(options: AnatomyOptions): AnatomyController {
       rediscoverParts();
       attachElementListeners();
       attachPanelListeners();
+      renderMarkers();
     });
+
+    renderMarkers();
+    if (markers) document.fonts?.ready.then(() => markers.reposition());
   }
 
   function teardownListeners() {
@@ -191,6 +220,7 @@ export function createController(options: AnatomyOptions): AnatomyController {
       rediscoverParts();
       attachElementListeners();
       attachPanelListeners();
+      renderMarkers();
     },
 
     destroy() {
@@ -202,6 +232,7 @@ export function createController(options: AnatomyOptions): AnatomyController {
       window.removeEventListener('resize', onResize);
       resizeObserver.disconnect();
       overlay.destroy();
+      markers?.destroy();
       registry.destroy();
       listeners.clear();
     },
@@ -217,7 +248,9 @@ export function createController(options: AnatomyOptions): AnatomyController {
     },
 
     setTheme(theme, preset) {
-      overlay.setVars(resolveThemeVars(preset, theme));
+      const vars = resolveThemeVars(preset, theme);
+      overlay.setVars(vars);
+      markers?.setVars(vars);
     },
   };
 }

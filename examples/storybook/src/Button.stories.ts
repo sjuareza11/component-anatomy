@@ -59,3 +59,17 @@ export const MarkdownDescriptions: Story = {
     } satisfies AnatomyParameters,
   },
 };
+
+export const NumberedMarkers: Story = {
+  parameters: {
+    layout: 'centered',
+    anatomy: {
+      markers: true,
+      parts: [
+        { id: 'icon', name: 'Icon', description: 'Optional leading glyph.', optional: true },
+        { id: 'label', name: 'Label', description: 'The visible action text.', side: 'top' },
+        { id: 'badge', name: 'Badge', description: 'Numeric counter.', optional: true },
+      ],
+    } satisfies AnatomyParameters,
+  },
+};

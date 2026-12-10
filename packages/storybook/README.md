@@ -80,6 +80,8 @@ export const Anatomy: Story = {
 
 Omit `parts` (pass `{}`) and the panel lists parts auto-discovered from `data-part` attributes, with names derived from the ids.
 
+Set `markers: true` to number every part on the canvas at once, each with a line to its part, and the same number in the panel and the blocks. Hover still highlights a part. A marker goes on the side of the component nearest its part; `side: 'top' | 'right' | 'bottom' | 'left'` on a part overrides that, and `optional: true` tags the part as optional in the table. The markers sit outside the component, so give the story room around it (`layout: 'centered'` or padding). `markers` also takes `{ radius, gap, distance }` in pixels.
+
 A part's `description` is Markdown, rendered in the panel and in the `<Anatomy>` and `<AnatomyTable>` blocks: inline code, emphasis, links, lists and paragraphs. Raw HTML shows as text, and a link keeps its `href` only when it is relative or uses `http`, `https` or `mailto`.
 
 Web components work as they are: parts are found inside open shadow roots, and the panel updates when a component renders them late (Lit, Stencil) or is defined late. Set `shadowParts: true` to read the anatomy a component already exposes for `::part()` (`part="track"`) instead of adding `data-part`. Closed shadow roots can't be reached.

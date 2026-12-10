@@ -5,6 +5,16 @@ export type AnatomyPartDefinition = {
   name: string;
   /** Raw Markdown string — rendered by the integration layer */
   description?: string;
+  optional?: boolean;
+  side?: MarkerSide;
+};
+
+export type MarkerSide = 'top' | 'right' | 'bottom' | 'left';
+
+export type MarkerOptions = {
+  radius?: number;
+  gap?: number;
+  distance?: number;
 };
 
 /**
@@ -114,6 +124,7 @@ export type AnatomyOptions = {
   theme?: AnatomyTheme;
   /** Overlay rendering options and hooks. */
   overlay?: OverlayOptions;
+  markers?: boolean | MarkerOptions;
 };
 
 export type AnatomyController = {

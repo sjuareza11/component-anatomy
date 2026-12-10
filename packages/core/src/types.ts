@@ -6,6 +6,7 @@ export type AnatomyPartDefinition = {
   /** Raw Markdown string — rendered by the integration layer */
   description?: string;
   optional?: boolean;
+  selector?: string;
   side?: MarkerSide;
   component?: { name: string; href?: string };
 };

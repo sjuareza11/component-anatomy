@@ -2,7 +2,20 @@ export type RegistryOptions = {
   /** Also read the native `part` attribute on elements inside shadow trees. */
   shadowParts?: boolean;
   portals?: string[];
+  selectors?: Record<string, string>;
 };
+
+function validSelectors(selectors: Record<string, string> = {}): Array<[string, string]> {
+  return Object.entries(selectors).filter(([, selector]) => {
+    try {
+      document.createDocumentFragment().querySelector(selector);
+      return true;
+    } catch {
+      console.warn(`[component-anatomy] Ignoring invalid selector: ${selector}`);
+      return false;
+    }
+  });
+}
 
 const ADDON_SELECTOR = '.ca-overlay, .ca-overlay-label, .ca-markers';
 
@@ -46,6 +59,8 @@ export class AnatomyRegistry {
   private root: HTMLElement;
   private shadowParts: boolean;
   private portals: string[];
+  private selectors: Array<[string, string]>;
+  private snapshot = '';
   private observer: MutationObserver | null = null;
   private onChange: (() => void) | null = null;
   /** Shadow roots the observer already watches — an observer can't list them. */
@@ -57,6 +72,7 @@ export class AnatomyRegistry {
     this.root = root;
     this.shadowParts = options.shadowParts ?? false;
     this.portals = options.portals ?? [];
+    this.selectors = validSelectors(options.selectors);
   }
 
   portalElements(): HTMLElement[] {
@@ -122,21 +138,27 @@ export class AnatomyRegistry {
     this.onChange = callback;
 
     this.observer = new MutationObserver((mutations) => {
-      const relevant = mutations.some((m) =>
-        isAddonNode(m.target)
-          ? false
-          : m.type === 'attributes'
-          ? m.attributeName === 'data-part' || this.shadowParts
+      const own = mutations.filter((m) => !isAddonNode(m.target));
+      const relevant = own.some((m) =>
+        m.type === 'attributes'
+          ? m.attributeName === 'data-part' || (m.attributeName === 'part' && this.shadowParts)
           : Array.from(m.addedNodes).concat(Array.from(m.removedNodes)).some(
               (n) => n instanceof Element && this.mayHoldParts(n)
             )
       );
-      if (relevant) this.changed();
+      if (relevant) {
+        this.changed();
+        return;
+      }
+      if (own.some((m) => m.attributeName === 'class') && this.signature() !== this.snapshot) {
+        this.changed();
+      }
     });
 
-    this.observer.observe(this.root, OBSERVE_OPTIONS);
-    if (this.portals.length > 0) this.observer.observe(document.body, OBSERVE_OPTIONS);
+    this.observer.observe(this.root, this.observeOptions());
+    if (this.portals.length > 0) this.observer.observe(document.body, this.observeOptions());
     this.scan(); // observes the shadow roots already rendered
+    this.snapshot = this.signature();
 
     return () => this.destroy();
   }
@@ -152,7 +174,25 @@ export class AnatomyRegistry {
   private changed() {
     if (!this.observer) return;
     this.scan(); // a new web component brings a new shadow root to watch
+    this.snapshot = this.signature();
     this.onChange?.();
+  }
+
+  private observeOptions(): MutationObserverInit {
+    return this.selectors.length > 0
+      ? { ...OBSERVE_OPTIONS, attributeFilter: [...(OBSERVE_OPTIONS.attributeFilter ?? []), 'class'] }
+      : OBSERVE_OPTIONS;
+  }
+
+  private signature(): string {
+    const ids = new WeakMap<Element, number>();
+    let next = 0;
+    return this.scan()
+      .parts.map(([el, partIds]) => {
+        if (!ids.has(el)) ids.set(el, next++);
+        return `${ids.get(el)}:${partIds.join(',')}`;
+      })
+      .join('|');
   }
 
   /**
@@ -164,6 +204,7 @@ export class AnatomyRegistry {
     if (isAddonNode(el)) return false;
     if (
       el.hasAttribute('data-part') ||
+      this.selectors.some(([, selector]) => el.matches(selector) || el.querySelector(selector)) ||
       (this.shadowParts && el.hasAttribute('part')) ||
       el.shadowRoot ||
       isCustomElement(el)
@@ -177,6 +218,9 @@ export class AnatomyRegistry {
     const ids: string[] = [];
     const dataPart = el.getAttribute('data-part');
     if (dataPart) ids.push(dataPart);
+    this.selectors.forEach(([id, selector]) => {
+      if (!ids.includes(id) && el.matches(selector)) ids.push(id);
+    });
 
     // The `part` attribute only means something inside a shadow tree.
     if (this.shadowParts && inShadow) {
@@ -238,7 +282,7 @@ export class AnatomyRegistry {
     shadowRoots.forEach((shadow) => {
       if (this.observed.has(shadow)) return;
       this.observed.add(shadow);
-      this.observer!.observe(shadow, OBSERVE_OPTIONS);
+      this.observer!.observe(shadow, this.observeOptions());
     });
 
     // Defining a custom element upgrades it in place: it attaches its shadow

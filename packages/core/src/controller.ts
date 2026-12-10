@@ -23,6 +23,11 @@ export function createController(options: AnatomyOptions): AnatomyController {
   const registry = new AnatomyRegistry(root, {
     shadowParts: options.shadowParts,
     portals: options.portals,
+    selectors: Object.fromEntries(
+      (options.parts ?? [])
+        .filter((part) => part.selector)
+        .map((part) => [part.id, part.selector as string])
+    ),
   });
   const overlay = new AnatomyOverlay(
     resolveThemeVars(options.preset, options.theme),

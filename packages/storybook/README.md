@@ -84,6 +84,8 @@ Set `markers: true` to number every part on the canvas at once, each with a line
 
 Set `tableLayout: 'table'` to show the parts in the panel and the blocks as a table with the columns Item, Name, Description, Component and Optional, the shape of a Figma anatomy. Component and Optional only show when a part uses them. The default, `'list'`, keeps the list.
 
+A part can also be found by `selector`, a CSS selector matched inside the story and inside any `portals`, in addition to its `data-part` elements: `{ id: 'label', name: 'Label', selector: '.field__label' }`. It lets a design system document its parts without adding attributes to its components, at the cost of depending on their class names: a renamed class silently drops the part, which then shows "Not shown". An element matched by a selector that also carries another `data-part` belongs to both parts.
+
 Parts a component renders outside the story, such as the panel of a select or a menu in a portal, are found with `portals`: CSS selectors resolved on the whole document, for example `portals: ['.cdk-overlay-container']`. Parts inside those elements are listed, counted, numbered and highlighted like any other, and the panel follows them as they open and close.
 
 A part's `description` is Markdown, rendered in the panel and in the `<Anatomy>` and `<AnatomyTable>` blocks: inline code, emphasis, links, lists and paragraphs. Raw HTML shows as text, and a link keeps its `href` only when it is relative or uses `http`, `https` or `mailto`.

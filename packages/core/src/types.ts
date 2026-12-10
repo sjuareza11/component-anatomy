@@ -16,6 +16,7 @@ export type MarkerOptions = {
   radius?: number;
   gap?: number;
   distance?: number;
+  contain?: boolean;
 };
 
 /**

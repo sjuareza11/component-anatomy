@@ -23,7 +23,27 @@ export type MarkerLayoutOptions = {
   radius?: number;
   gap?: number;
   distance?: number;
+  container?: MarkerRect;
 };
+
+const CONTAIN_MARGIN = 2;
+
+function clamp(value: number, min: number, max: number): number {
+  return min > max ? (min + max) / 2 : Math.min(Math.max(value, min), max);
+}
+
+function kneeOf(side: MarkerSide, start: MarkerPoint, bounds: MarkerRect): number {
+  switch (side) {
+    case 'left':
+      return start.x < bounds.left ? (start.x + bounds.left) / 2 : start.x;
+    case 'right':
+      return start.x > bounds.right ? (start.x + bounds.right) / 2 : start.x;
+    case 'top':
+      return start.y < bounds.top ? (start.y + bounds.top) / 2 : start.y;
+    case 'bottom':
+      return start.y > bounds.bottom ? (start.y + bounds.bottom) / 2 : start.y;
+  }
+}
 
 const DEFAULT_RADIUS = 10;
 const DEFAULT_GAP = 6;
@@ -181,6 +201,19 @@ export function layoutMarkers(
   const minGap = radius * 2 + gap;
 
   const sided = assignSides(items, bounds, radius, minGap);
+  const container = options.container;
+  const box =
+    container && container.right > container.left && container.bottom > container.top
+      ? union([container, bounds])
+      : null;
+  const inset = radius + CONTAIN_MARGIN;
+  const contain = (point: MarkerPoint): MarkerPoint =>
+    box
+      ? {
+          x: clamp(point.x, box.left + inset, box.right - inset),
+          y: clamp(point.y, box.top + inset, box.bottom - inset),
+        }
+      : point;
 
   const placements: MarkerPlacement[] = [];
   SIDE_ORDER.forEach((side) => {
@@ -198,21 +231,16 @@ export function layoutMarkers(
       top: bounds.top - distance - radius,
       bottom: bounds.bottom + distance + radius,
     }[side];
-    const knee = {
-      left: bounds.left - distance / 2,
-      right: bounds.right + distance / 2,
-      top: bounds.top - distance / 2,
-      bottom: bounds.bottom + distance / 2,
-    }[side];
 
     group.forEach((g, index) => {
-      const center = vertical ? { x: edge, y: along[index] } : { x: along[index], y: edge };
+      const center = contain(vertical ? { x: edge, y: along[index] } : { x: along[index], y: edge });
       const start = {
         left: { x: center.x + radius, y: center.y },
         right: { x: center.x - radius, y: center.y },
         top: { x: center.x, y: center.y + radius },
         bottom: { x: center.x, y: center.y - radius },
       }[side];
+      const knee = kneeOf(side, start, bounds);
       const straight = vertical
         ? Math.abs(center.y - g.anchor.y) < 0.5
         : Math.abs(center.x - g.anchor.x) < 0.5;
@@ -287,9 +315,15 @@ export class AnatomyMarkers {
   private activeId: string | null = null;
   private rafId: number | null = null;
   private options: MarkerOptions;
+  private getContainer: (() => MarkerRect | null) | null;
 
-  constructor(vars: Record<string, string> = {}, options: MarkerOptions = {}) {
+  constructor(
+    vars: Record<string, string> = {},
+    options: MarkerOptions = {},
+    getContainer: (() => MarkerRect | null) | null = null
+  ) {
     this.options = options;
+    this.getContainer = options.contain === false ? null : getContainer;
     injectStyles();
     this.svg = document.createElementNS(SVG_NS, 'svg');
     this.svg.setAttribute('class', MARKERS_CLASS);
@@ -343,6 +377,7 @@ export class AnatomyMarkers {
       radius,
       gap: this.options.gap,
       distance: this.options.distance,
+      container: this.getContainer?.() ?? undefined,
     });
 
     this.svg.replaceChildren(

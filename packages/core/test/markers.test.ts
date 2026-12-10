@@ -180,3 +180,43 @@ describe('createController with markers', () => {
     c.destroy();
   });
 });
+
+describe('layoutMarkers containment', () => {
+  const item = { id: 'icon', number: 1, rect: rect(100, 140, 120, 160), side: 'left' as const };
+
+  it('clamps a marker inside the container and keeps its line to the part', () => {
+    const [placement] = layoutMarkers([item], {
+      radius: 10,
+      distance: 24,
+      container: rect(80, 0, 500, 300),
+    });
+    expect(placement.center).toEqual({ x: 92, y: 150 });
+    expect(placement.path).toEqual([
+      { x: 102, y: 150 },
+      { x: 100, y: 150 },
+    ]);
+  });
+
+  it('leaves a marker alone when the container has room for it', () => {
+    const [placement] = layoutMarkers([item], {
+      radius: 10,
+      distance: 24,
+      container: rect(0, 0, 500, 300),
+    });
+    expect(placement.center).toEqual({ x: 66, y: 150 });
+  });
+
+  it('grows the container to the parts when a part sits outside it', () => {
+    const [placement] = layoutMarkers([item], {
+      radius: 10,
+      distance: 24,
+      container: rect(200, 200, 500, 300),
+    });
+    expect(placement.center.x).toBe(112);
+  });
+
+  it('ignores an empty container', () => {
+    const [placement] = layoutMarkers([item], { radius: 10, distance: 24, container: rect(0, 0, 0, 0) });
+    expect(placement.center).toEqual({ x: 66, y: 150 });
+  });
+});

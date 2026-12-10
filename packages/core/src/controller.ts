@@ -31,7 +31,8 @@ export function createController(options: AnatomyOptions): AnatomyController {
   const markers = options.markers
     ? new AnatomyMarkers(
         resolveThemeVars(options.preset, options.theme),
-        typeof options.markers === 'object' ? options.markers : {}
+        typeof options.markers === 'object' ? options.markers : {},
+        () => root.getBoundingClientRect()
       )
     : null;
 

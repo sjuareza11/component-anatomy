@@ -14,6 +14,7 @@ export const Panel: React.FC = () => {
   const storyId = api.getUrlState().storyId;
 
   const [discovered, setDiscovered] = useState<AnatomyPartDefinition[]>([]);
+  const [counts, setCounts] = useState<Record<string, number> | undefined>(undefined);
   const [activeId, setActiveId] = useState<string | null>(null);
 
   // `useChannel` captures its handlers on the given deps — `storyId` has to be
@@ -23,6 +24,7 @@ export const Panel: React.FC = () => {
       [EVENTS.PARTS]: (event: PartsEvent) => {
         if (!matchesStory(event?.storyId, storyId)) return;
         setDiscovered(event.parts);
+        setCounts(event.counts);
       },
       [EVENTS.PART_ENTER]: (event: PartEnterEvent) => {
         if (!matchesStory(event?.storyId, storyId)) return;
@@ -39,6 +41,7 @@ export const Panel: React.FC = () => {
   // Ask the preview for the current part list on mount / story change.
   useEffect(() => {
     setDiscovered([]);
+    setCounts(undefined);
     setActiveId(null);
     emit(EVENTS.PARTS_REQUEST, { storyId } satisfies StoryScopedEvent);
   }, [storyId]);
@@ -83,6 +86,7 @@ export const Panel: React.FC = () => {
       preset={params.preset}
       theme={params.theme}
       numbered={Boolean(params.markers)}
+      counts={counts}
       onItemEnter={(partId) => emit(EVENTS.HOVER_ITEM, { storyId, partId })}
       onItemLeave={() => emit(EVENTS.LEAVE_ITEM, { storyId })}
     />

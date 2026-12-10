@@ -7,6 +7,7 @@ export type AnatomyPartDefinition = {
   description?: string;
   optional?: boolean;
   side?: MarkerSide;
+  component?: { name: string; href?: string };
 };
 
 export type MarkerSide = 'top' | 'right' | 'bottom' | 'left';
@@ -140,6 +141,7 @@ export type AnatomyController = {
   on(event: AnatomyEvent, handler: AnatomyEventHandler): () => void;
   /** The resolved part definitions (explicit or auto-discovered). */
   getParts(): AnatomyPartDefinition[];
+  getCounts(): Record<string, number>;
   /** Swap theme tokens at runtime. Pass a preset name, tokens, or both. */
   setTheme(theme: AnatomyTheme, preset?: AnatomyPresetName): void;
 };

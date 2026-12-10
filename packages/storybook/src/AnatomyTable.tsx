@@ -10,7 +10,7 @@
 import React from 'react';
 import * as theming from 'storybook/theming';
 import { contrastRatio, resolvePanelAccent } from '@component-anatomy/core';
-import { Description } from './Description.js';
+import { Description, isSafeHref } from './Description.js';
 import type { DescriptionLink, DescriptionStyles } from './Description.js';
 import type {
   AnatomyPartDefinition,
@@ -177,6 +177,19 @@ const makeStyles = (p: Palette): Record<string, React.CSSProperties> => ({
     color: p.muted,
     verticalAlign: 'middle',
   },
+  count: {
+    marginLeft: 6,
+    fontFamily: p.fontMono,
+    fontSize: 11,
+    fontWeight: 600,
+    color: p.muted,
+  },
+  component: {
+    margin: '4px 0 0',
+    paddingLeft: 16,
+    fontSize: 12,
+    color: p.muted,
+  },
   id: {
     fontFamily: p.fontMono,
     fontSize: 10,
@@ -248,6 +261,7 @@ export type AnatomyTableProps = {
   /** The story's `anatomy.theme` — token overrides on top of the preset. */
   theme?: AnatomyTheme;
   numbered?: boolean;
+  counts?: Record<string, number>;
   /** Called when the user hovers or focuses an entry. */
   onItemEnter?: (partId: string) => void;
   /** Called when the user leaves or blurs an entry. */
@@ -261,6 +275,7 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
   preset,
   theme,
   numbered = false,
+  counts,
   onItemEnter,
   onItemLeave,
   linkComponent,
@@ -268,6 +283,7 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
   const palette = usePalette();
   const styles = makeStyles(palette);
   const descriptionStyles = makeDescriptionStyles(palette, styles.code);
+  const ComponentLink = linkComponent ?? 'a';
   const accent = useAccent(palette, preset, theme);
 
   return (
@@ -318,7 +334,13 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
                 )}
                 <span style={{ ...styles.name, color: active ? accent : undefined }}>
                   {part.name}
+                  {(counts?.[part.id] ?? 0) > 1 && (
+                    <span style={styles.count}>×{counts?.[part.id]}</span>
+                  )}
                   {part.optional && <span style={styles.optional}>Optional</span>}
+                  {counts !== undefined && (counts[part.id] ?? 0) === 0 && (
+                    <span style={styles.optional}>Not shown</span>
+                  )}
                 </span>
                 <code style={styles.id}>{part.id}</code>
               </div>
@@ -326,6 +348,18 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
                 <div style={styles.description}>
                   <Description source={part.description} styles={descriptionStyles} link={linkComponent} />
                 </div>
+              )}
+              {part.component && (
+                <p style={styles.component}>
+                  Component:{' '}
+                  {part.component.href && isSafeHref(part.component.href) ? (
+                    <ComponentLink href={part.component.href} style={descriptionStyles.link}>
+                      {part.component.name}
+                    </ComponentLink>
+                  ) : (
+                    part.component.name
+                  )}
+                </p>
               )}
             </li>
           );

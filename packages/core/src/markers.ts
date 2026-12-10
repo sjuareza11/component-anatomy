@@ -93,6 +93,82 @@ export function spread(desired: number[], minGap: number): number[] {
   return forward(pushed.map((v) => v + shift));
 }
 
+const SIDE_ORDER: MarkerSide[] = ['left', 'top', 'right', 'bottom'];
+
+type SidedItem = { item: MarkerItem; side: MarkerSide; anchor: MarkerPoint; tried: Set<MarkerSide> };
+
+const isVertical = (side: MarkerSide): boolean => side === 'left' || side === 'right';
+
+const alongOf = (point: MarkerPoint, side: MarkerSide): number =>
+  isVertical(side) ? point.y : point.x;
+
+function spanOf(side: MarkerSide, bounds: MarkerRect, radius: number): [number, number] {
+  return isVertical(side)
+    ? [bounds.top - radius, bounds.bottom + radius]
+    : [bounds.left - radius, bounds.right + radius];
+}
+
+function capacityOf(side: MarkerSide, bounds: MarkerRect, radius: number, minGap: number): number {
+  const [start, end] = spanOf(side, bounds, radius);
+  return Math.max(1, Math.floor((end - start - radius * 2) / minGap) + 1);
+}
+
+function sideGroup(sided: SidedItem[], side: MarkerSide): SidedItem[] {
+  return sided
+    .filter((s) => s.side === side)
+    .sort((a, b) => alongOf(a.anchor, side) - alongOf(b.anchor, side));
+}
+
+function assignSides(
+  items: MarkerItem[],
+  bounds: MarkerRect,
+  radius: number,
+  minGap: number
+): SidedItem[] {
+  const sided: SidedItem[] = items.map((item) => {
+    const side = item.side ?? chooseSide(item.rect, bounds);
+    return { item, side, anchor: anchorOf(item.rect, side), tried: new Set([side]) };
+  });
+
+  for (let moves = 0; moves < items.length * SIDE_ORDER.length; moves++) {
+    const moved = SIDE_ORDER.some((side) => {
+      const group = sideGroup(sided, side);
+      if (group.length === 0) return false;
+      const along = spread(
+        group.map((g) => alongOf(g.anchor, side)),
+        minGap
+      );
+      const [start, end] = spanOf(side, bounds, radius);
+      const overflow = (value: number) => Math.max(start - value, value - end, 0);
+      const candidates = group
+        .map((g, index) => ({ g, out: overflow(along[index]) }))
+        .filter(({ g, out }) => out > 0 && g.item.side === undefined)
+        .sort((a, b) => b.out - a.out);
+      if (candidates.length === 0) return false;
+
+      const entry = candidates[0].g;
+      const from = SIDE_ORDER.indexOf(side);
+      const target = [1, 2, 3]
+        .map((step) => SIDE_ORDER[(from + step) % SIDE_ORDER.length])
+        .find(
+          (next) =>
+            !entry.tried.has(next) &&
+            sided.filter((s) => s.side === next).length <
+              capacityOf(next, bounds, radius, minGap)
+        );
+      if (!target) return false;
+
+      entry.tried.add(target);
+      entry.side = target;
+      entry.anchor = anchorOf(entry.item.rect, target);
+      return true;
+    });
+    if (!moved) break;
+  }
+
+  return sided;
+}
+
 export function layoutMarkers(
   items: MarkerItem[],
   options: MarkerLayoutOptions = {}
@@ -104,23 +180,16 @@ export function layoutMarkers(
   const bounds = union(items.map((i) => i.rect));
   const minGap = radius * 2 + gap;
 
-  const sided = items.map((item) => {
-    const side = item.side ?? chooseSide(item.rect, bounds);
-    return { item, side, anchor: anchorOf(item.rect, side) };
-  });
+  const sided = assignSides(items, bounds, radius, minGap);
 
   const placements: MarkerPlacement[] = [];
-  (['left', 'right', 'top', 'bottom'] as MarkerSide[]).forEach((side) => {
-    const group = sided
-      .filter((s) => s.side === side)
-      .sort((a, b) =>
-        side === 'left' || side === 'right' ? a.anchor.y - b.anchor.y : a.anchor.x - b.anchor.x
-      );
+  SIDE_ORDER.forEach((side) => {
+    const group = sideGroup(sided, side);
     if (group.length === 0) return;
 
-    const vertical = side === 'left' || side === 'right';
+    const vertical = isVertical(side);
     const along = spread(
-      group.map((g) => (vertical ? g.anchor.y : g.anchor.x)),
+      group.map((g) => alongOf(g.anchor, side)),
       minGap
     );
     const edge = {
@@ -202,7 +271,7 @@ function injectStyles() {
   document.head.appendChild(style);
 }
 
-function isRendered(rect: DOMRect): boolean {
+export function isRendered(rect: DOMRect): boolean {
   return rect.width > 0 || rect.height > 0;
 }
 

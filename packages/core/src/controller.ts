@@ -1,6 +1,6 @@
 import { AnatomyRegistry } from './registry.js';
 import { AnatomyOverlay } from './overlay.js';
-import { AnatomyMarkers } from './markers.js';
+import { AnatomyMarkers, isRendered } from './markers.js';
 import { resolveThemeVars } from './theme.js';
 import type {
   AnatomyOptions,
@@ -245,6 +245,17 @@ export function createController(options: AnatomyOptions): AnatomyController {
 
     getParts() {
       return parts.slice();
+    },
+
+    getCounts() {
+      const elements = registry.query();
+      return Object.fromEntries(
+        parts.map((part) => [
+          part.id,
+          (elements.get(part.id) ?? []).filter((el) => isRendered(el.getBoundingClientRect()))
+            .length,
+        ])
+      );
     },
 
     setTheme(theme, preset) {

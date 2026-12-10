@@ -76,6 +76,37 @@ describe('layoutMarkers', () => {
   });
 });
 
+describe('layoutMarkers when a side is crowded', () => {
+  const small = rect(100, 100, 180, 120);
+  const crowdedLeft = [0, 1, 2, 3].map((i) => ({
+    id: `p${i}`,
+    number: i + 1,
+    rect: rect(100, 100 + i * 2, 110, 104 + i * 2),
+    side: undefined,
+  }));
+
+  it('moves markers that do not fit on their side to the next side with room', () => {
+    const items = [{ id: 'box', number: 0, rect: small, side: 'bottom' as const }, ...crowdedLeft];
+    const placements = layoutMarkers(items, { radius: 10, gap: 6, distance: 24 });
+    const sides = placements.filter((p) => p.id !== 'box').map((p) => p.side);
+
+    expect(sides.filter((s) => s === 'left').length).toBeLessThan(4);
+    expect(sides).toContain('top');
+    placements
+      .filter((p) => p.side === 'left')
+      .forEach((p) => {
+        expect(p.center.y).toBeGreaterThanOrEqual(90);
+        expect(p.center.y).toBeLessThanOrEqual(130);
+      });
+  });
+
+  it('never moves a part that asks for a side', () => {
+    const items = crowdedLeft.map((item) => ({ ...item, side: 'left' as const }));
+    const placements = layoutMarkers(items, { radius: 10, gap: 6, distance: 24 });
+    expect(placements.every((p) => p.side === 'left')).toBe(true);
+  });
+});
+
 describe('createController with markers', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
@@ -121,6 +152,25 @@ describe('createController with markers', () => {
 
     c.unhighlight();
     expect(document.querySelector('.ca-markers')?.classList.contains('ca-markers--has-active')).toBe(false);
+    c.destroy();
+  });
+
+  it('counts the rendered elements of each part', () => {
+    const root = mount();
+    const extra = document.createElement('div');
+    extra.dataset.part = 'label';
+    extra.getBoundingClientRect = () => new DOMRect(100, 130, 80, 20);
+    root.appendChild(extra);
+    const c = createController({
+      root,
+      parts: [
+        { id: 'label', name: 'Label' },
+        { id: 'hidden', name: 'Hidden' },
+        { id: 'missing', name: 'Missing' },
+      ],
+    });
+
+    expect(c.getCounts()).toEqual({ label: 2, hidden: 0, missing: 0 });
     c.destroy();
   });
 

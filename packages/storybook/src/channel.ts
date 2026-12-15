@@ -11,7 +11,11 @@
 import type { AnatomyPartDefinition } from '@component-anatomy/core';
 
 /** preview → consumers: the resolved part list for one story. */
-export type PartsEvent = { storyId?: string; parts: AnatomyPartDefinition[] };
+export type PartsEvent = {
+  storyId?: string;
+  parts: AnatomyPartDefinition[];
+  counts?: Record<string, number>;
+};
 
 /** preview → consumers: a part became active in that story's canvas. */
 export type PartEnterEvent = { storyId?: string; partId: string };

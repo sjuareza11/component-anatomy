@@ -5,7 +5,13 @@ export type AnatomyPartDefinition = {
   name: string;
   /** Raw Markdown string — rendered by the integration layer */
   description?: string;
+  optional?: boolean;
+  selector?: string;
+  side?: MarkerSide;
+  component?: { name: string; href?: string };
 };
+
+export type MarkerSide = 'top' | 'right' | 'bottom' | 'left';
 
 /**
  * - `part:enter` — a part became active; the handler receives its id.
@@ -107,6 +113,11 @@ export type MarkerOptions = {
   renderMarker?: (ctx: MarkerRenderContext) => string | Node | null | undefined;
   /** Extra class name(s) added to every badge. */
   className?: string;
+  style?: 'badge' | 'callout';
+  radius?: number;
+  gap?: number;
+  distance?: number;
+  contain?: boolean;
 };
 
 /* ─────────────────────────── Options ─────────────────────────── */
@@ -142,6 +153,7 @@ export type AnatomyOptions = {
    * object to customize the badges. Default: false.
    */
   markers?: boolean | MarkerOptions;
+  portals?: string[];
 };
 
 export type AnatomyController = {
@@ -157,6 +169,7 @@ export type AnatomyController = {
   on(event: AnatomyEvent, handler: AnatomyEventHandler): () => void;
   /** The resolved part definitions (explicit or auto-discovered). */
   getParts(): AnatomyPartDefinition[];
+  getCounts(): Record<string, number>;
   /** Swap theme tokens at runtime. Pass a preset name, tokens, or both. */
   setTheme(theme: AnatomyTheme, preset?: AnatomyPresetName): void;
 };

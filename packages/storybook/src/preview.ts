@@ -47,7 +47,10 @@ export const withComponentAnatomy = (
       root,
       parts: params.parts,
       shadowParts: params.shadowParts,
-      markers: markersFor(canvas, params),
+      markers: markersFor(canvas, params)
+        ? { style: params.markerStyle ?? 'badge' }
+        : false,
+      portals: params.portals,
       preset: params.preset,
       theme: params.theme,
       overlay: {
@@ -57,9 +60,16 @@ export const withComponentAnatomy = (
     });
 
     const announceParts = () =>
-      channel.emit(EVENTS.PARTS, { storyId, parts: controller.getParts() });
+      channel.emit(EVENTS.PARTS, {
+        storyId,
+        parts: controller.getParts(),
+        counts: controller.getCounts(),
+      });
 
     announceParts();
+    let settled = requestAnimationFrame(() => {
+      settled = requestAnimationFrame(announceParts);
+    });
     // Parts can show up after this effect ran: a web component renders its
     // shadow root asynchronously (Lit, Stencil), or is defined late.
     const offChange = controller.on('parts:change', announceParts);
@@ -93,6 +103,7 @@ export const withComponentAnatomy = (
     channel.on(EVENTS.PARTS_REQUEST, onPartsRequest);
 
     return () => {
+      cancelAnimationFrame(settled);
       channel.off(EVENTS.HOVER_ITEM, onHoverItem);
       channel.off(EVENTS.LEAVE_ITEM, onLeaveItem);
       channel.off(EVENTS.PARTS_REQUEST, onPartsRequest);

@@ -118,6 +118,7 @@ const AnatomyTableBlock: React.FC<AnatomyTableBlockProps> = ({
   const storyId = resolved.type === 'story' ? resolved.story.id : undefined;
 
   const [discovered, setDiscovered] = useState<AnatomyPartDefinition[]>([]);
+  const [counts, setCounts] = useState<Record<string, number> | undefined>(undefined);
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const staticParts = partsProp ?? params?.parts;
@@ -127,6 +128,7 @@ const AnatomyTableBlock: React.FC<AnatomyTableBlockProps> = ({
 
   useEffect(() => {
     setDiscovered([]);
+    setCounts(undefined);
     setActiveId(null);
     if (!wired) return;
 
@@ -136,6 +138,7 @@ const AnatomyTableBlock: React.FC<AnatomyTableBlockProps> = ({
     const onParts = (event: PartsEvent) => {
       if (!matchesStory(event?.storyId, storyId)) return;
       setDiscovered(event.parts);
+      setCounts(event.counts);
     };
     const onEnter = (event: PartEnterEvent) => {
       if (!matchesStory(event?.storyId, storyId)) return;
@@ -229,6 +232,8 @@ const AnatomyTableBlock: React.FC<AnatomyTableBlockProps> = ({
         preset={params?.preset}
         theme={params?.theme}
         markerOrder={numbered ? markerOrder(params, discovered) : undefined}
+        layout={params?.tableLayout}
+        counts={counts}
         onItemEnter={emitHover}
         onItemLeave={emitLeave}
         linkComponent={DocsLink}

@@ -2,6 +2,8 @@ import { AnatomyRegistry } from './registry.js';
 import { AnatomyOverlay } from './overlay.js';
 import { AnatomyMarkers } from './markers.js';
 import type { MarkerTarget } from './markers.js';
+import { AnatomyCallouts, isRendered } from './callouts.js';
+import { measure } from './measure.js';
 import { resolveThemeVars } from './theme.js';
 import type {
   AnatomyOptions,
@@ -21,12 +23,29 @@ function idToName(id: string): string {
 export function createController(options: AnatomyOptions): AnatomyController {
   const { root, panel } = options;
 
-  const registry = new AnatomyRegistry(root, { shadowParts: options.shadowParts });
+  const registry = new AnatomyRegistry(root, {
+    shadowParts: options.shadowParts,
+    portals: options.portals,
+    selectors: Object.fromEntries(
+      (options.parts ?? [])
+        .filter((part) => part.selector)
+        .map((part) => [part.id, part.selector as string])
+    ),
+  });
   const overlay = new AnatomyOverlay(
     resolveThemeVars(options.preset, options.theme),
     options.overlay ?? {}
   );
-  const markers = options.markers
+  const markerOptions = typeof options.markers === 'object' ? options.markers : {};
+  const callouts =
+    options.markers && markerOptions.style === 'callout'
+      ? new AnatomyCallouts(
+          resolveThemeVars(options.preset, options.theme),
+          markerOptions,
+          () => root.getBoundingClientRect()
+        )
+      : null;
+  const markers = options.markers && !callouts
     ? new AnatomyMarkers(
         root,
         resolveThemeVars(options.preset, options.theme),
@@ -67,6 +86,7 @@ export function createController(options: AnatomyOptions): AnatomyController {
   function highlight(partId: string, source: 'preview' | 'panel' = 'panel') {
     const elements = registry.query().get(partId) ?? [];
     overlay.show(elements, findPart(partId));
+    callouts?.setActive(partId);
 
     // Mark matching panel items active + scroll into view when triggered from preview
     if (panel) {
@@ -88,6 +108,7 @@ export function createController(options: AnatomyOptions): AnatomyController {
 
   function unhighlight() {
     overlay.hide();
+    callouts?.setActive(null);
 
     if (panel) {
       panel.querySelectorAll<HTMLElement>('[data-anatomy-item]').forEach((el) => {
@@ -112,7 +133,30 @@ export function createController(options: AnatomyOptions): AnatomyController {
     return documented.length > 0 ? documented : parts.map((p) => p.id);
   }
 
+  function numberPanel(order: string[]) {
+    panel?.querySelectorAll<HTMLElement>('[data-anatomy-item]').forEach((el) => {
+      const number = order.indexOf(el.dataset.anatomyItem ?? '') + 1;
+      if (number > 0) el.dataset.anatomyNumber = String(number);
+      else delete el.dataset.anatomyNumber;
+    });
+  }
+
+  function renderCallouts() {
+    if (!callouts) return;
+    const order = markerOrder();
+    const elements = registry.query();
+    callouts.render(
+      order.map((id, index) => ({
+        part: findPart(id),
+        number: index + 1,
+        element: (elements.get(id) ?? []).find((el) => isRendered(measure(el))),
+      }))
+    );
+    numberPanel(order);
+  }
+
   function renderMarkers() {
+    renderCallouts();
     if (!markers) return;
     const order = markerOrder();
     const seen = new Map<string, number>();
@@ -256,6 +300,10 @@ export function createController(options: AnatomyOptions): AnatomyController {
         markers.destroy();
         clearPanelNumbers();
       }
+      if (callouts) {
+        callouts.destroy();
+        clearPanelNumbers();
+      }
       registry.destroy();
       listeners.clear();
     },
@@ -270,10 +318,21 @@ export function createController(options: AnatomyOptions): AnatomyController {
       return parts.slice();
     },
 
+    getCounts() {
+      const elements = registry.query();
+      return Object.fromEntries(
+        parts.map((part) => [
+          part.id,
+          (elements.get(part.id) ?? []).filter((el) => isRendered(measure(el))).length,
+        ])
+      );
+    },
+
     setTheme(theme, preset) {
       const vars = resolveThemeVars(preset, theme);
       overlay.setVars(vars);
       markers?.setVars(vars);
+      callouts?.setVars(vars);
     },
   };
 }

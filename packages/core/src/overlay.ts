@@ -4,6 +4,7 @@ import type {
   OverlayRenderContext,
 } from './types.js';
 import { createProbe, layerFor, originOf } from './layer.js';
+import { measure } from './measure.js';
 
 /**
  * AnatomyOverlay — renders position:fixed highlight boxes + name label chips
@@ -215,7 +216,7 @@ export class AnatomyOverlay {
       const label = this.labels[i];
       if (!overlay) return;
 
-      const rect = el.getBoundingClientRect();
+      const rect = measure(el);
       // Inside a transformed dialog, fixed boxes start at its corner.
       const origin = originOf(this.probes.get(overlay.parentElement as HTMLElement) ?? null);
       const top = rect.top - pad - origin.top;

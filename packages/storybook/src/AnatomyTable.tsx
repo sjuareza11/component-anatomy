@@ -10,7 +10,7 @@
 import React from 'react';
 import * as theming from 'storybook/theming';
 import { resolvePanelAccent } from '@component-anatomy/core';
-import { Description } from './Description.js';
+import { Description, isSafeHref } from './Description.js';
 import type { DescriptionLink, DescriptionStyles } from './Description.js';
 import type {
   AnatomyPartDefinition,
@@ -189,6 +189,45 @@ const makeStyles = (p: Palette): Record<string, React.CSSProperties> => ({
     paddingLeft: 16,
     color: p.muted,
   },
+  table: {
+    width: '100%',
+    borderCollapse: 'collapse',
+  },
+  th: {
+    textAlign: 'left',
+    fontWeight: 600,
+    color: p.muted,
+    padding: '6px 10px',
+    borderBottom: `1px solid ${p.border}`,
+  },
+  td: {
+    padding: '8px 10px',
+    borderBottom: `1px solid ${p.border}`,
+    verticalAlign: 'top',
+  },
+  optional: {
+    marginLeft: 8,
+    fontFamily: p.fontBase,
+    fontSize: 10,
+    fontWeight: 600,
+    padding: '1px 6px',
+    borderRadius: 4,
+    background: p.mutedBg,
+    color: p.muted,
+    verticalAlign: 'middle',
+  },
+  count: {
+    marginLeft: 6,
+    fontFamily: p.fontMono,
+    fontSize: 11,
+    fontWeight: 600,
+    color: p.muted,
+  },
+  component: {
+    margin: '4px 0 0',
+    fontSize: 12,
+    color: p.muted,
+  },
 });
 
 const makeDescriptionStyles = (p: Palette, code: React.CSSProperties): DescriptionStyles => ({
@@ -257,7 +296,11 @@ export type AnatomyTableProps = {
   onItemLeave?: () => void;
   /** The element that renders links in descriptions. Defaults to `a`; the docs blocks pass one that navigates inside Storybook. */
   linkComponent?: DescriptionLink;
+  counts?: Record<string, number>;
+  layout?: AnatomyTableLayout;
 };
+
+export type AnatomyTableLayout = 'list' | 'table';
 
 export const AnatomyTable: React.FC<AnatomyTableProps> = ({
   parts,
@@ -268,6 +311,8 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
   onItemEnter,
   onItemLeave,
   linkComponent,
+  counts,
+  layout = 'list',
 }) => {
   const palette = usePalette();
   const styles = makeStyles(palette);
@@ -276,6 +321,90 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
 
   // Every number gets the width of the longest one, so names and descriptions line up.
   const width = numberWidth(markerOrder?.length ?? 1);
+  const ComponentLink = linkComponent ?? 'a';
+
+  const countTags = (part: AnatomyPartDefinition) => (
+    <>
+      {(counts?.[part.id] ?? 0) > 1 && <span style={styles.count}>×{counts?.[part.id]}</span>}
+      {counts !== undefined && (counts[part.id] ?? 0) === 0 && (
+        <span style={styles.optional}>Not shown</span>
+      )}
+    </>
+  );
+  const componentLink = (part: AnatomyPartDefinition) =>
+    part.component?.href && isSafeHref(part.component.href) ? (
+      <ComponentLink href={part.component.href} style={descriptionStyles.link}>
+        {part.component.name}
+      </ComponentLink>
+    ) : (
+      part.component?.name
+    );
+  const numberPill = (number: number, active: boolean) => (
+    <span
+      style={{
+        ...styles.number,
+        width,
+        color: active ? accent : undefined,
+        borderColor: active ? accent : palette.border,
+      }}
+    >
+      {number}
+    </span>
+  );
+
+  if (layout === 'table') {
+    const hasComponent = parts.some((part) => part.component);
+    const hasOptional = parts.some((part) => part.optional);
+    return (
+      <div style={styles.container}>
+        <table style={styles.table} aria-label="Anatomy parts">
+          <thead>
+            <tr>
+              <th style={styles.th}>Item</th>
+              <th style={styles.th}>Name</th>
+              <th style={styles.th}>Description</th>
+              {hasComponent && <th style={styles.th}>Component</th>}
+              {hasOptional && <th style={styles.th}>Optional</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {parts.map((part, index) => {
+              const active = activeId === part.id;
+              const number = markerOrder ? markerNumber(markerOrder, part.id) : undefined;
+              return (
+                <tr
+                  key={part.id}
+                  tabIndex={0}
+                  aria-label={number === undefined ? part.name : `${number}, ${part.name}`}
+                  data-anatomy-number={number}
+                  style={{ background: active ? `color-mix(in srgb, ${accent} 7%, transparent)` : undefined }}
+                  onMouseEnter={() => onItemEnter?.(part.id)}
+                  onMouseLeave={() => onItemLeave?.()}
+                  onFocus={() => onItemEnter?.(part.id)}
+                  onBlur={() => onItemLeave?.()}
+                >
+                  <td style={styles.td}>
+                    {number === undefined ? index + 1 : numberPill(number, active)}
+                  </td>
+                  <td style={{ ...styles.td, ...styles.name, color: active ? accent : undefined }}>
+                    {part.name}
+                    {countTags(part)}
+                  </td>
+                  <td style={{ ...styles.td, color: palette.muted }}>
+                    {part.description && (
+                      <Description source={part.description} styles={descriptionStyles} link={linkComponent} />
+                    )}
+                  </td>
+                  {hasComponent && <td style={styles.td}>{componentLink(part)}</td>}
+                  {hasOptional && <td style={styles.td}>{part.optional ? 'Yes' : ''}</td>}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
 
   return (
     <div style={styles.container}>
@@ -317,19 +446,12 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
                   />
                 ) : (
                   // Takes the indicator's place and its active state.
-                  <span
-                    style={{
-                      ...styles.number,
-                      width,
-                      color: active ? accent : undefined,
-                      borderColor: active ? accent : palette.border,
-                    }}
-                  >
-                    {number}
-                  </span>
+                  numberPill(number, active)
                 )}
                 <span style={{ ...styles.name, color: active ? accent : undefined }}>
                   {part.name}
+                  {part.optional && <span style={styles.optional}>Optional</span>}
+                  {countTags(part)}
                 </span>
                 <code style={styles.id}>{part.id}</code>
               </div>
@@ -343,6 +465,16 @@ export const AnatomyTable: React.FC<AnatomyTableProps> = ({
                 >
                   <Description source={part.description} styles={descriptionStyles} link={linkComponent} />
                 </div>
+              )}
+              {part.component && (
+                <p
+                  style={{
+                    ...styles.component,
+                    paddingLeft: number === undefined ? 16 : width + HEADER_GAP,
+                  }}
+                >
+                  Component: {componentLink(part)}
+                </p>
               )}
             </li>
           );

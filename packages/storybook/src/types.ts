@@ -47,6 +47,9 @@ export type AnatomyParameters = {
    * block's own canvas. Default: false.
    */
   markers?: boolean;
+  markerStyle?: 'badge' | 'callout';
+  portals?: string[];
+  tableLayout?: 'list' | 'table';
   /**
    * CSS selector to narrow the anatomy root inside the story canvas.
    * Defaults to the whole canvas element.
